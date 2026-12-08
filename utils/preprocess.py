@@ -64,30 +64,44 @@ def convert_to_numeric(df):
     return df_numeric
 
 
-def handle_missing_values(df, method='interpolate', fill_value=None):
-    """Handle missing values in DataFrame.
-    
+def trim_leading_missing(df, target_col):
+    """Drop rows before the first real observation of ``target_col``.
+
+    NASA UV columns start years after the meteorological columns. Filling that
+    gap would invent data, so the series is cut where real observations begin.
+    """
+    if target_col not in df.columns:
+        return df
+    first = df[target_col].first_valid_index()
+    return df if first is None else df.loc[first:]
+
+
+def handle_missing_values(df, method='interpolate', fill_value=None, limit=7):
+    """Handle missing values in DataFrame without inventing data at the edges.
+
     Args:
         df: Input DataFrame
         method: 'interpolate', 'ffill', 'bfill', 'drop', or 'fill'
         fill_value: Value to use if method='fill'
-        
+        limit: Longest gap (in rows) that interpolation or filling may bridge
+
     Returns:
-        DataFrame with handled missing values
+        DataFrame with short interior gaps filled. Leading and trailing gaps
+        are left as NaN so they can be dropped or trimmed explicitly.
     """
     df_clean = df.copy()
-    
+
     if method == 'interpolate':
-        df_clean = df_clean.interpolate(method='linear', limit_direction='both')
+        df_clean = df_clean.interpolate(method='linear', limit=limit, limit_area='inside')
     elif method == 'ffill':
-        df_clean = df_clean.fillna(method='ffill')
+        df_clean = df_clean.ffill(limit=limit)
     elif method == 'bfill':
-        df_clean = df_clean.fillna(method='bfill')
+        df_clean = df_clean.bfill(limit=limit)
     elif method == 'drop':
         df_clean = df_clean.dropna()
     elif method == 'fill' and fill_value is not None:
         df_clean = df_clean.fillna(fill_value)
-    
+
     return df_clean
 
 
@@ -113,7 +127,7 @@ def create_lag_features(df, columns, lags=[1, 7, 14, 30]):
 
 
 def create_rolling_features(df, columns, windows=[7, 14, 30]):
-    """Create rolling window statistics.
+    """Create rolling window statistics over past days only (shifted by one day).
     
     Args:
         df: Input DataFrame
@@ -128,8 +142,8 @@ def create_rolling_features(df, columns, windows=[7, 14, 30]):
     for col in columns:
         if col in df.columns:
             for window in windows:
-                df_rolling[f'{col}_rolling_mean_{window}'] = df[col].rolling(window).mean()
-                df_rolling[f'{col}_rolling_std_{window}'] = df[col].rolling(window).std()
+                df_rolling[f'{col}_rolling_mean_{window}'] = df[col].shift(1).rolling(window).mean()
+                df_rolling[f'{col}_rolling_std_{window}'] = df[col].shift(1).rolling(window).std()
     
     return df_rolling
 
@@ -176,7 +190,15 @@ def split_train_test(df, test_days=30):
     return train_df, test_df
 
 
-def prepare_for_ml(df, target_cols, feature_cols=None, test_days=30):
+CALENDAR_FEATURES = ('year', 'month', 'day', 'dayofweek', 'dayofyear', 'quarter', 'is_weekend')
+
+
+def is_history_or_calendar(col, target_cols):
+    """True for calendar columns and lag/rolling features built from the targets."""
+    return col in CALENDAR_FEATURES or any(col.startswith(f'{t}_') for t in target_cols)
+
+
+def prepare_for_ml(df, target_cols, feature_cols=None, test_days=30, forecast_mode=False):
     """Prepare data for ML models with features and train/test split.
     
     Args:
@@ -184,7 +206,10 @@ def prepare_for_ml(df, target_cols, feature_cols=None, test_days=30):
         target_cols: List of target column names
         feature_cols: List of feature column names (None = all except targets)
         test_days: Number of days for test set
-        
+        forecast_mode: If True, only calendar and own-history (lag/rolling)
+            features are used, so nothing from the predicted day leaks in.
+            If False the same-day weather columns are kept (a nowcast).
+
     Returns:
         Tuple of (X_train, X_test, y_train, y_test, feature_names)
     """
@@ -200,6 +225,8 @@ def prepare_for_ml(df, target_cols, feature_cols=None, test_days=30):
     # Define features
     if feature_cols is None:
         feature_cols = [col for col in df_features.columns if col not in target_cols]
+        if forecast_mode:
+            feature_cols = [col for col in feature_cols if is_history_or_calendar(col, target_cols)]
     
     # Split
     train_df, test_df = split_train_test(df_features, test_days)
@@ -231,24 +258,33 @@ def prepare_sequences(data, lookback=30):
     return np.array(X), np.array(y)
 
 
-def full_pipeline(filepath, test_days=30):
+def full_pipeline(filepath, test_days=365, target_col=None):
     """Complete preprocessing pipeline.
-    
+
     Args:
         filepath: Path to data file
         test_days: Number of days for test set
-        
+        target_col: Column whose first real observation marks the start of the
+            usable series. Defaults to the UV index column when present.
+
     Returns:
         Tuple of (train_df, test_df, full_df)
     """
-    # Load and convert
     df = load_data(filepath)
     df = convert_to_numeric(df)
-    
-    # Handle missing values
+
+    if target_col is None:
+        for candidate in ('ALLSKY_SFC_UV_INDEX', 'UVIEF'):
+            if candidate in df.columns:
+                target_col = candidate
+                break
+
+    if target_col is not None:
+        df = trim_leading_missing(df, target_col)
+
     df = handle_missing_values(df, method='interpolate')
-    
-    # Split
+    df = df.dropna(subset=[target_col]) if target_col else df
+
     train_df, test_df = split_train_test(df, test_days)
-    
+
     return train_df, test_df, df
