@@ -15,6 +15,13 @@ from utils import dl
 from utils import boosters
 
 
+DATA_PATH = os.path.join('data', 'algeria', 'Algeria.csv')
+
+# True: features may include same-day weather (nowcast). False: only calendar and
+# the target's own past values, which is the honest setting for forecasting.
+FORECAST_MODE = True
+
+
 # Model categories and available models
 MODEL_CATEGORIES = {
     '1': {
@@ -178,7 +185,8 @@ def train_ml_model(train_df, test_df, full_df, model_type):
     target_cols = train_df.columns.tolist()
     
     X_train, X_test, y_train, y_test, feature_names = preprocess.prepare_for_ml(
-        full_df, target_cols, feature_cols=None, test_days=len(test_df)
+        full_df, target_cols, feature_cols=None, test_days=len(test_df),
+        forecast_mode=FORECAST_MODE
     )
     
     print(f"Features created: {len(feature_names)}")
@@ -236,7 +244,8 @@ def train_booster_model(train_df, test_df, full_df, model_type):
     target_cols = train_df.columns.tolist()
     
     X_train, X_test, y_train, y_test, feature_names = preprocess.prepare_for_ml(
-        full_df, target_cols, feature_cols=None, test_days=len(test_df)
+        full_df, target_cols, feature_cols=None, test_days=len(test_df),
+        forecast_mode=FORECAST_MODE
     )
     
     print(f"Features created: {len(feature_names)}")
@@ -273,77 +282,69 @@ def visualize_results(model_type, metrics_df, predictions_dict):
     plot.save_all_plots(model_type, predictions_dict, metrics_df)
 
 
+def run_model(category_key, model_type, train_df, test_df, full_df):
+    """Train one model and return (metrics_df, predictions_dict)."""
+    if category_key == '1':
+        return train_ts_model(train_df, test_df, model_type)
+    if category_key == '2':
+        return train_ml_model(train_df, test_df, full_df, model_type)
+    if category_key == '3':
+        return train_dl_model(train_df, test_df, model_type)
+    if category_key == '4':
+        return train_booster_model(train_df, test_df, full_df, model_type)
+    raise ValueError(f"Unknown category: {category_key}")
+
+
+def train_many(jobs, train_df, test_df, full_df, title):
+    """Train (category_key, model_type) jobs, then print a ranked comparison and any failures."""
+    all_metrics, failures = [], []
+    for category_key, model_type in jobs:
+        try:
+            metrics_df, predictions_dict = run_model(category_key, model_type, train_df, test_df, full_df)
+            visualize_results(model_type, metrics_df, predictions_dict)
+            metrics_df = metrics_df.copy()
+            metrics_df['Model'] = model_type
+            all_metrics.append(metrics_df)
+        except Exception as e:
+            failures.append((model_type, repr(e)))
+            print(f"\nError training {model_type}: {e}")
+
+    if all_metrics:
+        print(f"\n{'='*70}\n{title}\n{'='*70}")
+        combined = pd.concat(all_metrics, ignore_index=True)
+        if 'RMSE' in combined.columns:
+            combined = combined.sort_values('RMSE')
+        print(combined.to_string(index=False))
+    if failures:
+        print(f"\n{len(failures)} model(s) failed:")
+        for name, err in failures:
+            print(f"  - {name}: {err}")
+
+
 def train_single_model(category_key, model_choice, train_df, test_df, full_df):
     """Train a single model."""
-    category = MODEL_CATEGORIES[category_key]
-    models = category['models']
-    
+    models = MODEL_CATEGORIES[category_key]['models']
+
     if model_choice > len(models):
         return None
-    
+
     model_type = models[model_choice - 1]
-    
-    # Train based on category
-    if category_key == '1':  # Time Series
-        metrics_df, predictions_dict = train_ts_model(train_df, test_df, model_type)
-    elif category_key == '2':  # Machine Learning
-        metrics_df, predictions_dict = train_ml_model(train_df, test_df, full_df, model_type)
-    elif category_key == '3':  # Deep Learning
-        metrics_df, predictions_dict = train_dl_model(train_df, test_df, model_type)
-    elif category_key == '4':  # Boosting
-        metrics_df, predictions_dict = train_booster_model(train_df, test_df, full_df, model_type)
-    
-    # Visualize
+    metrics_df, predictions_dict = run_model(category_key, model_type, train_df, test_df, full_df)
     visualize_results(model_type, metrics_df, predictions_dict)
-    
+
     return model_type
 
 
 def train_all_in_category(category_key, train_df, test_df, full_df):
     """Train all models in a category."""
     category = MODEL_CATEGORIES[category_key]
-    models = category['models']
-    
-    if not models:
+
+    if not category['models']:
         print("No models available in this category.")
         return
-    
-    print(f"\n{'='*70}")
-    print(f"TRAINING ALL {category['name'].upper()}")
-    print(f"{'='*70}")
-    
-    all_metrics = []
-    
-    for model_type in models:
-        try:
-            # Train based on category
-            if category_key == '1':  # Time Series
-                metrics_df, predictions_dict = train_ts_model(train_df, test_df, model_type)
-            elif category_key == '2':  # Machine Learning
-                metrics_df, predictions_dict = train_ml_model(train_df, test_df, full_df, model_type)
-            elif category_key == '3':  # Deep Learning
-                metrics_df, predictions_dict = train_dl_model(train_df, test_df, model_type)
-            elif category_key == '4':  # Boosting
-                metrics_df, predictions_dict = train_booster_model(train_df, test_df, full_df, model_type)
-            
-            # Visualize
-            visualize_results(model_type, metrics_df, predictions_dict)
-            
-            # Collect metrics
-            metrics_df['Model'] = model_type
-            all_metrics.append(metrics_df)
-            
-        except Exception as e:
-            print(f"\nError training {model_type}: {e}")
-            continue
-    
-    # Print comparison
-    if all_metrics:
-        print(f"\n{'='*70}")
-        print("COMPARISON OF ALL MODELS")
-        print(f"{'='*70}")
-        combined_metrics = pd.concat(all_metrics, ignore_index=True)
-        print(combined_metrics.to_string(index=False))
+
+    jobs = [(category_key, model_type) for model_type in category['models']]
+    train_many(jobs, train_df, test_df, full_df, f"COMPARISON OF ALL {category['name'].upper()}")
 
 
 def train_multiple_models(train_df, test_df, full_df):
@@ -392,36 +393,7 @@ def train_multiple_models(train_df, test_df, full_df):
     if not get_yes_no("\nProceed with training?"):
         return
     
-    # Train all selected models
-    all_metrics = []
-    
-    for category_key, model_type in selected_models:
-        try:
-            if category_key == '1':  # Time Series
-                metrics_df, predictions_dict = train_ts_model(train_df, test_df, model_type)
-            elif category_key == '2':  # Machine Learning
-                metrics_df, predictions_dict = train_ml_model(train_df, test_df, full_df, model_type)
-            elif category_key == '3':  # Deep Learning
-                metrics_df, predictions_dict = train_dl_model(train_df, test_df, model_type)
-            elif category_key == '4':  # Boosting
-                metrics_df, predictions_dict = train_booster_model(train_df, test_df, full_df, model_type)
-            
-            visualize_results(model_type, metrics_df, predictions_dict)
-            
-            metrics_df['Model'] = model_type
-            all_metrics.append(metrics_df)
-            
-        except Exception as e:
-            print(f"\nError training {model_type}: {e}")
-            continue
-    
-    # Print final comparison
-    if all_metrics:
-        print(f"\n{'='*70}")
-        print("FINAL COMPARISON OF ALL MODELS")
-        print(f"{'='*70}")
-        combined_metrics = pd.concat(all_metrics, ignore_index=True)
-        print(combined_metrics.to_string(index=False))
+    train_many(selected_models, train_df, test_df, full_df, "FINAL COMPARISON OF ALL MODELS")
 
 
 def load_saved_model():
@@ -516,7 +488,7 @@ def main():
     print_header()
     
     # Load data
-    data_path = 'data/UV-Algeria.csv'
+    data_path = DATA_PATH
     train_df, test_df, full_df = load_data(data_path)
     
     # Ensure output directories exist
