@@ -1,3 +1,5 @@
+![Project UV cover](screenshots/cover.avif)
+
 # Project UV: UV Index Data Mining and Health Impact Study
 
 Data mining project on UV index behaviour in Algeria and other countries, and how it relates to skin cancer, sunburn and environmental data. It combines analysis notebooks, a model comparison script, a command line trainer and a small Flask and React app.
