@@ -40,3 +40,5 @@ data/environment_ocean/ICESDataPortalDownload_DomeZoobenthos_560886bf-cd20-463a-
 data/environment_ocean/ICESDataPortalDownload_Ocean_470f1fde-9e4e-41fb-9c4a-6c1855452023/
 uv_ocean_environment copy.ipynb
 eda copy.ipynb
+!web/frontend/.env.example
+

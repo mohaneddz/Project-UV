@@ -270,6 +270,10 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {forecastData.disclaimer && (
+        <p className="text-xs text-slate-400 -mt-2">{forecastData.disclaimer}</p>
+      )}
+
       {/* Hero Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <div className="glass-panel rounded-2xl p-6 relative overflow-hidden group">
