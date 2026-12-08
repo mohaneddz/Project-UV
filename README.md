@@ -1,45 +1,74 @@
 ![Project UV cover](screenshots/cover.avif)
 
-<h1 style="font-family: Arial, sans-serif; font-size: 36px; color: #3C8D6B; border-bottom: 3px solid #3C8D6B; padding-bottom: 8px;">
-  Project UV - UV Index Data Mining and Health Impact Study
-</h1>
+# Project UV: UV Index Data Mining and Health Impact Study
 
-Project UV is a data-mining project focused on UV index behavior and its effects on health and environment.
-The repository combines exploratory notebooks, modeling scripts, and a lightweight web layer for prediction workflows.
+Data mining project on UV index behaviour in Algeria and other countries, and how it relates to skin cancer, sunburn and environmental data. It combines analysis notebooks, a model comparison script, a command line trainer and a small Flask and React app.
 
----
-
-## Core Scope
-
-- UV trend analysis across Algeria and multiple countries
-- Health correlation studies (melanoma, sunburn, risk patterns)
-- Race/country/environment comparisons and temporal analyses
-- ML-based risk classification and assessment experiments
+Data comes from NASA POWER (modeled daily values for one grid point per country, not station measurements), UKHSA sunburn counts, WHO/IARC melanoma rates and ICES ocean data.
 
 ---
 
-## Main Assets
+## What the results do and do not show
 
-- Notebooks: `*.ipynb` (EDA, risk, cancer, sunburn, ocean/environment)
-- Data folders: `data/` (country, race, health, environmental sources)
-- Python utilities: `utils/`, `main.py`, `update_notebook.py`
-- Outputs: `output/` charts and generated analysis artifacts
-- Web module: `web/frontend` + `web/backend`
+- **Nowcast vs forecast.** Tree models score about 0.075 RMSE when they may use same-day weather, mainly shortwave radiation. That estimates *today's* UV from *today's* radiation. Using only calendar features and the UV series' own past, they score about 0.24, against 0.27 for day-of-year climatology and persistence. Real forecasting skill is modest.
+- **UV record start.** NASA's UV column starts on 2001-01-01. Earlier rows are dropped, never filled.
+- **Melanoma analysis.** Seven countries, one grid point each. The cross-country UV and melanoma correlation is not significant (R² about 0.05, p about 0.65). The data is ecological and cannot show that UV causes melanoma.
+- **Web app.** The dashboard shows historical day-of-year averages (climatology), not a weather forecast. The prediction page is a hand-tuned formula, not a trained model. Both say so in the interface.
+- **Peak UV.** Risk categories use an assumed factor of 3.8 to turn daily mean UV into a solar noon peak. It is not fitted to measurements.
 
 ---
 
-## Quick Start
+## Quick start
 
 ```bash
 pip install -r requirements.txt
-python main.py
+python compare_models.py          # nowcast vs forecast vs baselines, writes output/model_comparison.csv
+python main.py                    # interactive model trainer
 ```
 
-For notebook-driven analysis, run the relevant notebook files directly in Jupyter.
+Run the notebooks from the project folder in Jupyter. Good entry points: `eda.ipynb`, `algeria-uv.ipynb`, `risk_classification.ipynb`, `cancer_assessment.ipynb`.
+
+### Web app
+
+```bash
+pip install -r web/backend/requirements.txt
+python web/backend/app.py         # API on http://localhost:5000
+
+cd web/frontend
+npm ci
+npm run dev                       # set VITE_API_URL in .env to change the API address
+```
+
+### Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
 
 ---
 
-## Notes
+## Layout
 
-- Some folders include large experimental artifacts and backups (`backup/`, `tmp/`).
-- Prefer using curated notebooks (`eda.ipynb`, `risk_classification.ipynb`, `cancer_assessment.ipynb`) as entry points.
+| Path | Contents |
+|---|---|
+| `data/` | Algeria, country UV and cancer, race, sunburn and ocean datasets |
+| `utils/` | Preprocessing, model families (`ts`, `ml`, `boosters`, `dl`, `tl`), baselines, plotting |
+| `main.py` | Interactive trainer |
+| `compare_models.py` | Honest nowcast and forecast comparison |
+| `*.ipynb` | Analysis notebooks (EDA, models, risk classes, cancer, sunburn, race, ocean) |
+| `web/backend`, `web/frontend` | Flask API and Vite React dashboard |
+| `output/` | Charts and tables the notebooks produce |
+| `tests/` | Preprocessing, baseline and API tests |
+| `tmp/`, `backup/` | Earlier experiments and raw downloads kept for reference |
+
+Trained models (`models/`, several GB) and `gen/` are not in git. Retrain with `main.py` or the notebooks.
+
+---
+
+## Known limitations
+
+- One NASA POWER grid point per country. Algeria means Algiers (36.75°N, 3.05°E).
+- Single hold-out split, no cross-validation or confidence intervals yet.
+- Nordic UV for Denmark and Norway uses Sweden's series as a proxy.
+- The transfer learning models need optional packages (`pytorch-tabnet`, `torch`, `tabpfn`).

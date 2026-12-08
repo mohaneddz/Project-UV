@@ -66,7 +66,7 @@ export default function Prediction() {
             UV Prediction Engine
           </h2>
           <p className="text-slate-400 text-sm font-medium tracking-wide">
-            Simulate radiation levels with atmospheric parameters
+            Illustrative estimate from a simple formula, not a trained model
           </p>
         </div>
         
