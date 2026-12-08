@@ -1,34 +1,22 @@
-# UV Prediction Models - Requirements
-
-# Core dependencies
-pandas>=1.5.0
-numpy>=1.23.0
-matplotlib>=3.5.0
-scikit-learn>=1.2.0
-
-# Time series models
-statsmodels>=0.14.0
-
-# Optional time series extensions
-prophet>=1.1.5
+# Versions this project was last run with (Python 3.13). Use ~= to allow patch updates only.
+pandas~=2.3.3
+numpy~=2.3.5
+matplotlib~=3.10.8
+seaborn~=0.13.2
+scikit-learn~=1.8.0
+scipy~=1.16.3
+statsmodels~=0.14.5
+prophet~=1.5.0
 arch>=6.3
+xgboost~=3.2.0
+lightgbm~=4.6.0
+catboost~=1.2.10
+tensorflow~=2.21.0
+requests~=2.32.5
+folium~=1.0.0
+geopandas~=1.1.3
+shapely~=2.1.2
+jupyter
 
-# Machine Learning (optional but recommended)
-xgboost>=1.7.0
-lightgbm>=3.3.0
-
-# Deep Learning (optional)
-tensorflow>=2.10.0
-
-# Boosting models (optional)
-catboost>=1.2.0
-
-# Utilities
-scipy>=1.9.0
-
-
-requests
-folium
-geopandas
-shapely
-seaborn
+# Optional, only for the TabNet and TabPFN transfer learning models in utils/tl.py:
+# pytorch-tabnet, torch, tabpfn

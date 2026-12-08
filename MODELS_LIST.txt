@@ -1,3 +1,9 @@
+NOTE (corrected evaluation): the RMSE table below comes from the notebook run, where the
+tabular models used same-day weather (mainly all-sky shortwave radiation). That is a nowcast.
+As a forecast (own history and calendar only), LightGBM scores about 0.240 RMSE, against 0.272
+for day-of-year climatology and 0.275 for persistence. Run `python compare_models.py`
+to reproduce both settings. See output/model_comparison.csv.
+
 UV PREDICTION MODELS - LIST (synchronized with algeria-uv.ipynb)
 ===============================================================
 
