@@ -35,8 +35,8 @@ pip install -r web/backend/requirements.txt
 python web/backend/app.py         # API on http://localhost:5000
 
 cd web/frontend
-npm ci
-npm run dev                       # set VITE_API_URL in .env to change the API address
+pnpm install --frozen-lockfile
+pnpm dev                          # set VITE_API_URL in .env to change the API address
 ```
 
 ### Tests
